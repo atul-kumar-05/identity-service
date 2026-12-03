@@ -254,3 +254,121 @@ fn google_oidc_url_and_rbac_guards() {
     assert!(require_permission(&auth_user, "product:read").is_ok());
     assert!(require_permission(&auth_user, "user:delete").is_err());
 }
+
+#[test]
+fn https_only_cookie_attributes_and_extraction() {
+    use axum::http::{header::COOKIE, HeaderMap, HeaderValue};
+    use identity_service::{
+        api::v1::auth::{
+            build_refresh_cookie, clear_refresh_cookie, extract_cookie_value, REFRESH_COOKIE_NAME,
+        },
+        config::{AppConfig, LogFormat},
+    };
+
+    let config = AppConfig {
+        server_addr: "127.0.0.1:8080".parse().expect("addr"),
+        log_format: LogFormat::Pretty,
+        database_url: "postgres://localhost/db".to_string(),
+        database_max_connections: 5,
+        issuer_url: "https://identity.example.com".to_string(),
+        default_tenant_id: uuid::Uuid::new_v4(),
+        access_token_ttl_seconds: 900,
+        id_token_ttl_seconds: 900,
+        refresh_token_ttl_seconds: 3600,
+        auth_code_ttl_seconds: 300,
+        max_failed_login_attempts: 5,
+        lockout_duration_seconds: 900,
+        key_encryption_key: [1u8; 32],
+        key_store_dir: std::path::PathBuf::from("./data/keys"),
+        login_ui_url: None,
+        cors_allowed_origins: vec![],
+        cookie_secure: true,
+        cookie_domain: Some("identity.example.com".to_string()),
+    };
+
+    let set_cookie = build_refresh_cookie("rt_abc123", 3600, &config);
+    assert!(set_cookie.contains("id_refresh=rt_abc123"));
+    assert!(set_cookie.contains("HttpOnly"));
+    assert!(set_cookie.contains("SameSite=Lax"));
+    assert!(set_cookie.contains("Secure"));
+    assert!(set_cookie.contains("Domain=identity.example.com"));
+
+    let cleared = clear_refresh_cookie(&config);
+    assert!(cleared.contains("id_refresh=;"));
+    assert!(cleared.contains("Max-Age=0"));
+    assert!(cleared.contains("Secure"));
+
+    let mut headers = HeaderMap::new();
+    headers.insert(
+        COOKIE,
+        HeaderValue::from_static("other=1; id_refresh=rt_abc123; theme=dark"),
+    );
+    assert_eq!(
+        extract_cookie_value(&headers, REFRESH_COOKIE_NAME).as_deref(),
+        Some("rt_abc123")
+    );
+}
+
+#[test]
+fn expired_and_tampered_jwt_are_rejected() {
+    let kek = [11u8; 32];
+    let generated = generate_rsa_signing_key(&kek).expect("gen");
+    let private_pem =
+        decrypt_private_key_to_pem(&kek, &generated.encrypted_private_key, &generated.nonce)
+            .expect("decrypt");
+
+    let past = Utc::now().timestamp() - 3600;
+    let expired_claims = AccessTokenClaims {
+        iss: "https://identity.example.com".to_string(),
+        sub: "user-1".to_string(),
+        aud: vec!["orders-api".to_string()],
+        exp: past,
+        iat: past - 900,
+        jti: "jti-exp".to_string(),
+        client_id: "web".to_string(),
+        token_use: "access".to_string(),
+        scope: "orders:read".to_string(),
+        roles: vec!["USER".to_string()],
+        permissions: vec![],
+        resource_grants: HashMap::new(),
+    };
+
+    let expired_jwt = sign_rs256_jwt(&generated.kid, &private_pem, &expired_claims).expect("sign");
+    assert!(verify_access_token(
+        &expired_jwt,
+        &generated.public_key_pem,
+        "https://identity.example.com",
+        Some("orders-api"),
+    )
+    .is_err());
+
+    // Tamper with payload segment
+    let mut parts: Vec<&str> = expired_jwt.split('.').collect();
+    assert_eq!(parts.len(), 3);
+    parts[1] = "eyJzdWIiOiJhdHRhY2tlciJ9";
+    let tampered = parts.join(".");
+    assert!(verify_access_token(
+        &tampered,
+        &generated.public_key_pem,
+        "https://identity.example.com",
+        Some("orders-api"),
+    )
+    .is_err());
+}
+
+#[test]
+fn email_and_password_validation_rules() {
+    use identity_service::modules::authentication::{
+        normalize_and_validate_email, validate_password_strength,
+    };
+
+    assert_eq!(
+        normalize_and_validate_email("  Alice@Example.COM ").expect("valid"),
+        "alice@example.com"
+    );
+    assert!(normalize_and_validate_email("not-an-email").is_err());
+    assert!(normalize_and_validate_email("@example.com").is_err());
+
+    assert!(validate_password_strength("short").is_err());
+    assert!(validate_password_strength("ValidLongPassphrase123!").is_ok());
+}

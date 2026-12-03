@@ -35,6 +35,8 @@ pub struct AppConfig {
     pub key_store_dir: PathBuf,
     pub login_ui_url: Option<String>,
     pub cors_allowed_origins: Vec<String>,
+    pub cookie_secure: bool,
+    pub cookie_domain: Option<String>,
 }
 
 impl AppConfig {
@@ -135,6 +137,16 @@ impl AppConfig {
             .filter(|s| !s.is_empty())
             .collect();
 
+        // HTTPS-only cookies by default; set COOKIE_SECURE=false only for plain-HTTP local dev.
+        let cookie_secure = std::env::var("COOKIE_SECURE")
+            .map(|v| !matches!(v.trim().to_lowercase().as_str(), "false" | "0" | "no"))
+            .unwrap_or(true);
+
+        let cookie_domain = std::env::var("COOKIE_DOMAIN")
+            .ok()
+            .map(|v| v.trim().to_string())
+            .filter(|v| !v.is_empty());
+
         Ok(Self {
             server_addr,
             log_format,
@@ -152,6 +164,8 @@ impl AppConfig {
             key_store_dir,
             login_ui_url,
             cors_allowed_origins,
+            cookie_secure,
+            cookie_domain,
         })
     }
 }

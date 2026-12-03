@@ -10,10 +10,7 @@ use crate::{
         tokens::{CreateRefreshToken, KeyManager, RefreshTokenRepository},
         users::{AccountStatus, User, UserRepository},
     },
-    security::{
-        jwt::AccessTokenClaims,
-        tokens::generate_opaque_token,
-    },
+    security::{jwt::AccessTokenClaims, tokens::generate_opaque_token},
     state::AppState,
 };
 
