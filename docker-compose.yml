@@ -1,0 +1,55 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: identity_postgres
+    environment:
+      POSTGRES_USER: identity
+      POSTGRES_PASSWORD: identity_dev_password
+      POSTGRES_DB: identity_db
+    ports:
+      - "5432:5432"
+    volumes:
+      - identity_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U identity -d identity_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    container_name: identity_redis
+    ports:
+      - "6379:6379"
+    volumes:
+      - identity_redisdata:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  identity-service:
+    build:
+      context: ./identity-service
+      dockerfile: Dockerfile
+    container_name: identity_service
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    env_file:
+      - ./identity-service/.env.example
+    environment:
+      DATABASE_URL: postgres://identity:identity_dev_password@postgres:5432/identity_db
+      REDIS_URL: redis://redis:6379
+    volumes:
+      - identity_keystore:/var/lib/identity/keys
+    ports:
+      - "8080:8080"
+
+volumes:
+  identity_pgdata:
+  identity_redisdata:
+  identity_keystore:

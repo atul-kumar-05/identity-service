@@ -1,0 +1,45 @@
+# Secrets & Environment Files (never push to GitHub)
+.env
+.env.*
+!.env.example
+
+# Local Private Signing Key Vault (never push to GitHub)
+data/
+identity-service/data/
+*.key.json
+*.pem
+*.key
+
+# Rust Build Artifacts
+**/target/
+**/*.rs.bk
+
+# Node.js / Next.js (admin-dashboard & examples)
+**/node_modules/
+**/.next/
+**/out/
+npm-debug.log*
+yarn-debug.log*
+pnpm-debug.log*
+
+# Python (sdks/python & examples)
+**/__pycache__/
+**/*.py[cod]
+**/.venv/
+**/venv/
+*.egg-info/
+.pytest_cache/
+
+# Java / Maven (sdks/java & examples)
+**/*.class
+**/*.jar
+**/*.war
+.mvn/
+
+# Logs, OS & IDE files
+*.log
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.swp

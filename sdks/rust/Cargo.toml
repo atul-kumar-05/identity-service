@@ -1,0 +1,21 @@
+[package]
+name = "identity-sdk"
+version = "0.1.0"
+edition = "2021"
+description = "Reusable Rust/Axum JWT & JWKS verification SDK for the Identity Platform"
+
+[dependencies]
+axum = "0.8"
+jsonwebtoken = "9"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+tokio = { version = "1", features = ["sync", "time"] }
+tracing = "0.1"
+
+[dev-dependencies]
+rsa = { version = "0.9", features = ["pem", "sha2"] }
+pkcs8 = "0.10"
+rand = "0.8"
+base64 = "0.22"
+tokio = { version = "1", features = ["full"] }
